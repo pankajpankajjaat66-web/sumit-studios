@@ -60,86 +60,162 @@ small{color:#aaa}
 </div>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
 <script>
-const ADMIN_PASSWORD = "Sumit@123";
-let data = JSON.parse(localStorage.getItem("sumitChannels") || "[]");
-let editIndex = -1;
+ 
+const firebaseConfig = {
+  apiKey: "AIzaSyD6QQkOk0a--mdur2C4QKzYGbiT6rc_yUw",
+  authDomain: "sumit-studios.firebaseapp.com",
+  projectId: "sumit-studios",
+  storageBucket: "sumit-studios.firebasestorage.app",
+  messagingSenderId: "126880703245",
+  appId: "1:126880703245:web:0a30812c1c98a5cc43c644",
+  measurementId: "G-TXT987R837"
+};
 
-function loginAdmin(){
-    const enteredPassword = document.getElementById("password").value.trim();
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+  
 
-    if(enteredPassword === ADMIN_PASSWORD){
+ 
+const ADMIN_PASSWORD = "CHANGE_THIS_PASSWORD";
+
+let editId = null;
+
+async function loginAdmin() {
+    const password = document.getElementById("password").value.trim();
+
+    if (password === ADMIN_PASSWORD) {
         document.getElementById("error").textContent = "";
-
         document.getElementById("login").classList.add("hidden");
-
         document.getElementById("dashboard").classList.remove("hidden");
-
-        showChannels();
-    }else{
-        document.getElementById("error").textContent = "Wrong Password! Please try again.";
+        await showChannels();
+    } else {
+        document.getElementById("error").textContent = "Wrong Password!";
     }
 }
-function addChannel(){
- let name=document.getElementById("name").value.trim();
- let subs=document.getElementById("subs").value.trim();
- let watch=document.getElementById("watch").value.trim();
- let price=document.getElementById("price").value;
- let link=document.getElementById("link").value.trim();
- let monetization=document.getElementById("monetization").value;
 
- if(!name || !subs || !price){
-  alert("Please fill channel name, subscribers and price");
-  return;
- }
- let item={name,subs,watch,price,link,monetization};
- if(editIndex>=0){data[editIndex]=item;editIndex=-1;}
- else{data.push(item);}
- localStorage.setItem("sumitChannels",JSON.stringify(data));
- ["name","subs","watch","price","link"].forEach(id=>document.getElementById(id).value="");
- showChannels();
+async function addChannel() {
+    const name = document.getElementById("name").value.trim();
+    const subscribers = document.getElementById("subs").value.trim();
+    const watchHours = document.getElementById("watch").value.trim();
+    const price = Number(document.getElementById("price").value);
+    const link = document.getElementById("link").value.trim();
+    const monetization = document.getElementById("monetization").value;
+
+    if (!name || !subscribers || !price) {
+        alert("Please fill all required fields");
+        return;
+    }
+
+    const channel = {
+        name,
+        subscribers,
+        watchHours,
+        price,
+        link,
+        monetization,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+
+    try {
+        if (editId) {
+            await db.collection("channels").doc(editId).update(channel);
+            editId = null;
+        } else {
+            await db.collection("channels").add(channel);
+        }
+
+        alert("Channel Saved Successfully!");
+        showChannels();
+
+    } catch (error) {
+        alert(error.message);
+    }
 }
 
-function showChannels(){
- document.getElementById("total").textContent=data.length;
- document.getElementById("channels").innerHTML="";
- data.forEach((c,i)=>{
-  let div=document.createElement("div");
-  div.className="channel";
-  let title=document.createElement("h3");
-  title.textContent=c.name;
-  let info=document.createElement("p");
-  info.textContent="Subscribers: "+c.subs+" | Watch Hours: "+c.watch+" | Monetization: "+c.monetization+" | ₹"+c.price;
-  div.append(title,info);
-  if(c.link){
-   let a=document.createElement("a");
-   a.href=c.link;a.textContent="YouTube Channel";a.target="_blank";a.style.color="#e9b84d";
-   div.append(a);
-  }
-  let edit=document.createElement("button");
-  edit.textContent="Edit";
-  edit.onclick=()=>editChannel(i);
-  let del=document.createElement("button");
-  del.textContent="Delete";del.className="delete";
-  del.onclick=()=>deleteChannel(i);
-  div.append(edit,del);
-  document.getElementById("channels").append(div);
- });
+async function showChannels() {
+    const container = document.getElementById("channels");
+    container.innerHTML = "Loading...";
+
+    try {
+        const snapshot = await db.collection("channels").get();
+
+        document.getElementById("total").textContent = snapshot.size;
+        container.innerHTML = "";
+
+        snapshot.forEach(doc => {
+            const c = doc.data();
+
+            const div = document.createElement("div");
+            div.className = "channel";
+
+            const title = document.createElement("h3");
+            title.textContent = c.name || "";
+            div.appendChild(title);
+
+            const info = document.createElement("p");
+            info.textContent =
+                "Subscribers: " + c.subscribers +
+                " | Watch Hours: " + c.watchHours +
+                " | Price: ₹" + c.price +
+                " | Monetization: " + c.monetization;
+
+            div.appendChild(info);
+
+            if (c.link) {
+                const a = document.createElement("a");
+                a.href = c.link;
+                a.textContent = "YouTube Channel";
+                a.target = "_blank";
+                div.appendChild(a);
+            }
+
+            const edit = document.createElement("button");
+            edit.textContent = "Edit";
+            edit.onclick = () => editChannel(doc.id, c);
+            div.appendChild(edit);
+
+            const del = document.createElement("button");
+            del.textContent = "Delete";
+            del.className = "delete";
+            del.onclick = () => deleteChannel(doc.id);
+            div.appendChild(del);
+
+            container.appendChild(div);
+        });
+
+    } catch (error) {
+        container.textContent = error.message;
+    }
 }
 
-function editChannel(i){
- let c=data[i];editIndex=i;
- ["name","subs","watch","price","link"].forEach(id=>document.getElementById(id).value=c[id]);
- document.getElementById("monetization").value=c.monetization;
- window.scrollTo(0,0);
+function editChannel(id, c) {
+    editId = id;
+
+    document.getElementById("name").value = c.name || "";
+    document.getElementById("subs").value = c.subscribers || "";
+    document.getElementById("watch").value = c.watchHours || "";
+    document.getElementById("price").value = c.price || "";
+    document.getElementById("link").value = c.link || "";
+    document.getElementById("monetization").value = c.monetization || "Not verified";
+
+    window.scrollTo(0, 0);
 }
-function deleteChannel(i){
- if(confirm("Delete this channel?")){
-  data.splice(i,1);
-  localStorage.setItem("sumitChannels",JSON.stringify(data));
-  showChannels();
- }
+
+async function deleteChannel(id) {
+    if (confirm("Delete this channel?")) {
+        try {
+            await db.collection("channels").doc(id).delete();
+            await showChannels();
+        } catch (error) {
+            alert(error.message);
+        }
+    }
 }
 </script>
+
 </body>
 </html>
